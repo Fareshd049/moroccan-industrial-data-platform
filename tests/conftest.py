@@ -20,3 +20,12 @@ def small_lake(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("lake")
     generate_all(GeneratorConfig.small(), root)
     return root
+
+
+def pytest_configure(config):
+    """Create the parent of --basetemp (e.g. .tmp/), which is gitignored and absent on clean checkouts (CI)."""
+    from pathlib import Path
+
+    basetemp = config.option.basetemp
+    if basetemp:
+        Path(basetemp).parent.mkdir(parents=True, exist_ok=True)
