@@ -56,8 +56,8 @@ Legend: ✅ IMPLEMENTED AND TESTED · 🟡 IMPLEMENTED BUT NOT FULLY TESTED · �
 | 18 | Airflow DAGs | ✅ | bootstrap ×5 and daily ×4 runs green; DagBag tests 3/3 in the image; `manual_clean_2` all 12 tasks first attempt |
 | 19 | Analytics FastAPI | ✅ | 16 unit tests (fake DB) + all endpoints 200/404/422 against the real warehouse; integration `/health` test |
 | 20 | Spark tests | ✅ | 4/4 in the Airflow image (end-to-end on a generated small lake) |
-| 21 | Integration tests (PostgreSQL) | 🟡 | 2/2 non-destructive pass in the image; 2 destructive tests (reset `source_ops`) **not run locally** by design (`MIOP_IT_ALLOW_RESET=1`, CI only) |
-| 22 | GitHub Actions CI | 🟡 | workflow file; the owner reports a CI fix pushed (`pytest_configure` creates the `--basetemp` parent). Spark / integration CI jobs not observed by me |
+| 21 | Integration tests (PostgreSQL) | ✅ | locally in the image: 2/2 non-destructive (the 2 destructive ones are skipped on purpose to keep seeded data); **CI run #3 (GitHub, PG16 service): all 4 pass, including the 2 destructive tests** (`source_ops` reset + incremental replay, `MIOP_IT_ALLOW_RESET=1`) |
+| 22 | GitHub Actions CI | ✅ | **CI run #3 green, reported by the owner**: 5/5 jobs passed (lint + unit, dbt parse, Airflow DAG import, PySpark, integration with PostgreSQL 16). Earlier fix by the owner: `pytest_configure` creates the `--basetemp` parent on clean checkouts |
 | 23 | Power BI views + dashboard spec | 🟡 | `bi` views built and tested by dbt; spec in `dashboards/powerbi/`; **no PBIX built** (manual step) |
 | 24 | Azure architecture | 🟡 | design document only, nothing provisioned |
 | 25 | Docs: README, interview guide, pipeline design, data dictionary (generated from the live catalogue), deployment | ✅ | `README.md`, `docs/` |
@@ -94,7 +94,8 @@ host   ruff check / format --check               -> clean
 host   pytest -m "not spark and not integration" -> 44 passed, 1 skipped (DAG tests need Airflow)
 image  tests/spark                               -> 4 passed
 image  tests/unit/test_dags.py                   -> 3 passed
-image  tests/integration                         -> 2 passed, 2 skipped (destructive, CI only)
+image  tests/integration                         -> 2 passed, 2 skipped (destructive: skipped locally on purpose)
+CI #3  GitHub Actions, 5 jobs                    -> all green, incl. integration 4/4 (2 destructive) on PG16
 image  dbt build                                 -> PASS=134 WARN=0 ERROR=0
 image  validate-sources (full data)              -> ALL CHECKS PASSED
 ```
@@ -113,10 +114,6 @@ image  validate-sources (full data)              -> ALL CHECKS PASSED
 
 ## Known limitations / decisions
 
-* **Destructive integration tests** (`source_ops` reset, incremental replay) were not run locally, to keep the
-  seeded data; they run only with `MIOP_IT_ALLOW_RESET=1`. The incremental DB path *is* exercised by every
-  pipeline run.
-* **CI**: the workflow exists; I have not observed its Spark, DagBag or integration jobs running on GitHub.
 * **No Power BI file**: the views and the spec are delivered; building the report is manual.
 * **Azure**: design only.
 * **Silver/Gold are full rebuilds** (~12 min on 1 M telemetry rows in local mode). Next step: incremental MERGE by partition.

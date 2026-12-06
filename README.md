@@ -1,5 +1,7 @@
 # Moroccan Industrial Operations Data Platform
 
+[![CI](https://github.com/Fareshd049/moroccan-industrial-data-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Fareshd049/moroccan-industrial-data-platform/actions/workflows/ci.yml)
+
 An end-to-end, locally runnable data platform for **Noria Industrial Group**, a fictional Moroccan company that
 operates a fleet of 560 trucks and heavy machines in mining, port logistics, distribution, construction,
 agriculture and utilities. All sites, cities and coordinates are real Moroccan places; all data is synthetic.
