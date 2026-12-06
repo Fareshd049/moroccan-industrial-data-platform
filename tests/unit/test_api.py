@@ -253,3 +253,47 @@ def test_openapi_lists_required_endpoints(client) -> None:
         "/quality/report",
     ):
         assert p in paths
+
+
+def test_quality_report_falls_back_to_audit_table_when_file_unreadable(client, fake_db, tmp_path, monkeypatch) -> None:
+    from pathlib import Path
+
+    monkeypatch.setenv("MIOP_REPORTS_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    (tmp_path / "quality_report_latest.json").write_text("{}")
+
+    def deny(self, *args, **kwargs):
+        raise PermissionError("other uid")
+
+    monkeypatch.setattr(Path, "read_text", deny)
+    audit_row = {
+        "run_id": "dq-9",
+        "check_name": "x",
+        "layer": "silver",
+        "dataset": "d",
+        "severity": "error",
+        "status": "pass",
+        "observed": 0.0,
+        "threshold": 0.0,
+        "details": "",
+        "checked_at": "2026-12-06T21:00:00",
+    }
+    monkeypatch.setattr(fake_db, "fetch_all", lambda sql, params=None: [audit_row])
+    try:
+        r = client.get("/quality/report")
+        assert r.status_code == 200 and r.json()["run_id"] == "dq-9"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_atomic_write_text_is_world_readable(tmp_path) -> None:
+    import os
+    import stat
+
+    from miop.ingestion.utils.state import atomic_write_text
+
+    target = tmp_path / "report.json"
+    atomic_write_text(target, "{}")
+    if os.name == "posix":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    assert target.read_text() == "{}"

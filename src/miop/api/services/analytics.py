@@ -7,6 +7,9 @@ from typing import Any
 
 from miop.api.db import Database
 from miop.common.config import get_settings
+from miop.common.logging import get_logger
+
+log = get_logger(__name__)
 
 
 class NotFoundError(LookupError):
@@ -129,8 +132,12 @@ def fuel_anomalies(
 def latest_quality_report(db: Database | None = None) -> dict[str, Any]:
     """Latest report file written by the pipeline; falls back to the audit table."""
     path = get_settings().reports_dir / "quality_report_latest.json"
-    if path.exists():
+    try:
         return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):  # unreadable (permissions) or half-written file: the audit table is authoritative
+        log.warning("quality report file unreadable, using audit table", extra={"fields": {"path": str(path)}})
     if db is not None:
         rows = db.fetch_all(
             "SELECT run_id, check_name, layer, dataset, severity, status, observed, threshold, details, checked_at "

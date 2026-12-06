@@ -292,6 +292,7 @@ def fuel_transactions(
         *LINEAGE,
     )
 
+    df = latest_delivery(df, ["_source_name"])  # a re-delivered file replaces its previous delivery
     df = latest_delivery(df, ["transaction_id"])  # re-delivered transactions: newest version wins
     df = flag_duplicates(df, ["transaction_id"], ["_ingested_at", "_record_hash"])
     v = vehs.select(
@@ -384,6 +385,7 @@ def maintenance(bronze: DataFrame, vehs: DataFrame, locs: DataFrame) -> DataFram
         "_record_hash",
         *LINEAGE,
     )
+    df = latest_delivery(df, ["_source_name"])  # a re-delivered file replaces its previous delivery
     df = latest_delivery(df, ["work_order_id"])  # CMMS re-exports carry updated / corrected work orders
     df = flag_duplicates(df, ["work_order_id"], ["_ingested_at", "_record_hash"])
     df = _exists_in(df, vehs, "vehicle_id", "vehicle_id", "_veh_ok")
@@ -448,6 +450,7 @@ def telemetry(bronze: DataFrame, vehs: DataFrame) -> DataFrame:
         "raw_payload",
         *LINEAGE,
     )
+    df = latest_delivery(df, ["_source_name"])  # a re-delivered file replaces its previous delivery
     df = latest_delivery(df, ["vehicle_id", "event_ts_utc"])
     df = flag_duplicates(df, ["vehicle_id", "event_ts_utc"], ["_ingested_at", "raw_payload"])
     df = _exists_in(df, vehs, "vehicle_id", "vehicle_id", "_veh_ok")
