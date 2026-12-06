@@ -1,7 +1,7 @@
 # Azure target architecture
 
 This is a design, not a deployment: nothing here has been provisioned. It maps every local component to the
-Azure service I would use, explains why, and lists what changes in the code.
+target Azure service, explains the choice and lists what changes in the code.
 
 ## Mapping
 
@@ -64,7 +64,7 @@ flowchart LR
 | Container Apps | consumption plan, min 0–1 replica | low API traffic |
 
 For this data volume, Databricks is more than strictly needed. A single Container Apps job running the same
-local-mode Spark would work. The table keeps Databricks because it is the standard answer at enterprise scale.
+local-mode Spark would work. The table keeps Databricks because it is the common platform choice at enterprise scale and leaves room to grow.
 
 ## What changes in the code
 

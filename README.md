@@ -10,7 +10,7 @@ It covers the full lifecycle: synthetic source systems, ingestion, a Bronze/Silv
 PySpark + Delta Lake, a PostgreSQL star schema, dbt marts, Airflow orchestration, a data-quality gate,
 a FastAPI analytics API and Power BI–ready views.
 
-> Status and test evidence: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
+> Capabilities, known limitations and next steps: [docs/roadmap.md](docs/roadmap.md)
 
 ## Business questions it answers
 
@@ -148,7 +148,7 @@ dbt/                 staging, intermediate, marts, bi views, tests, macros
 warehouse/sql/ddl/   star schema + audit DDL
 infrastructure/      Dockerfiles, Postgres init script, Azure design
 dashboards/powerbi/  Power BI connection guide and dashboard spec
-docs/                status, design, data dictionary, deployment, interview guide
+docs/                pipeline design, data dictionary, deployment, roadmap
 tests/               unit/, spark/, integration/
 ```
 
@@ -156,7 +156,7 @@ tests/               unit/, spark/, integration/
 
 * [Pipeline design](docs/pipeline_design.md) · [Data dictionary](docs/data_dictionary.md) ·
   [Deployment](docs/deployment.md) · [Azure architecture](infrastructure/azure/architecture.md)
-* [Power BI dashboard spec](dashboards/powerbi/dashboard_spec.md) · [Interview guide](docs/interview_guide.md)
+* [Power BI dashboard spec](dashboards/powerbi/dashboard_spec.md) · [Roadmap](docs/roadmap.md)
 
 ## Security
 

@@ -2,7 +2,7 @@
 
 Generated on 2026-12-06 from the **live warehouse catalogue** (`information_schema` + `pg_description`) after the
 pipeline run `manual_clean_2`, and completed by hand with grains and a glossary. Row counts come from that run.
-To regenerate the catalogue part: `.tmp/gen_dictionary.py` (read-only queries).
+To regenerate the catalogue part: [`scripts/gen_data_dictionary.py`](../scripts/gen_data_dictionary.py) (read-only queries).
 
 ## Conventions
 

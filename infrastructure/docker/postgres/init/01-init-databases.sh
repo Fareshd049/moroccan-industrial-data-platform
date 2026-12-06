@@ -40,7 +40,7 @@ SELECT format('CREATE DATABASE %I OWNER %I', :'airflow_db', :'airflow_user')
 SELECT format('CREATE DATABASE %I OWNER %I', :'wh_db', :'wh_user')
  WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'wh_db') \gexec
 
--- nobody but the owners may connect
+-- only the owning roles (and roles granted CONNECT below) may connect
 SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'airflow_db') \gexec
 SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'wh_db') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'wh_db', :'api_user') \gexec

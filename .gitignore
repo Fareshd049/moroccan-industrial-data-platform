@@ -52,3 +52,6 @@ Thumbs.db
 
 # local scratch (logs, pytest temp, caches) - kept on the project drive
 .tmp/
+
+# local-only working notes (status checklist, personal notes) - never committed
+private/
