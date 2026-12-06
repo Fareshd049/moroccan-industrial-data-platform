@@ -1,0 +1,137 @@
+version: 2
+
+models:
+  - name: stg_dates
+    description: Calendar with Moroccan public holidays and Ramadan flags.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+
+  - name: stg_departments
+    columns:
+      - name: department_key
+        data_tests: [unique, not_null]
+      - name: department_id
+        data_tests: [unique, not_null]
+
+  - name: stg_locations
+    columns:
+      - name: location_key
+        data_tests: [unique, not_null]
+
+  - name: stg_vehicles
+    description: Fleet master data (road vehicles and heavy equipment).
+    columns:
+      - name: vehicle_key
+        data_tests: [unique, not_null]
+      - name: vehicle_id
+        data_tests: [unique, not_null]
+      - name: vehicle_category
+        data_tests:
+          - accepted_values:
+              values: ['road', 'equipment']
+              config: {where: "vehicle_id <> 'UNKNOWN'"}
+      - name: department_key
+        data_tests:
+          - not_null
+          - relationships: {to: ref('stg_departments'), field: department_key}
+
+  - name: stg_drivers
+    description: Drivers / operators (PII minimised in Silver - no national id, masked phone).
+    columns:
+      - name: driver_key
+        data_tests: [unique, not_null]
+      - name: department_key
+        data_tests:
+          - relationships: {to: ref('stg_departments'), field: department_key}
+
+  - name: stg_fuel_transactions
+    description: One row per fuel purchase; consumption computed fill-to-fill in the Gold layer.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships: {to: ref('stg_dates'), field: date_key}
+      - name: vehicle_key
+        data_tests:
+          - not_null
+          - relationships: {to: ref('stg_vehicles'), field: vehicle_key}
+      - name: driver_key
+        data_tests:
+          - not_null
+          - relationships: {to: ref('stg_drivers'), field: driver_key}
+      - name: station_location_key
+        data_tests:
+          - relationships: {to: ref('stg_locations'), field: location_key}
+      - name: quantity_l
+        data_tests:
+          - not_null
+          - value_between: {min_value: 0.01, max_value: 735}  # largest tank 700 L + 5 %
+      - name: unit_price_mad
+        data_tests:
+          - value_between: {min_value: 5, max_value: 30}
+      - name: fuel_type
+        data_tests:
+          - accepted_values: {values: ['diesel', 'gasoline']}
+
+  - name: stg_vehicle_operations
+    columns:
+      - name: operation_id
+        data_tests: [unique, not_null]
+      - name: vehicle_key
+        data_tests:
+          - relationships: {to: ref('stg_vehicles'), field: vehicle_key}
+      - name: driver_key
+        data_tests:
+          - relationships: {to: ref('stg_drivers'), field: driver_key}
+      - name: distance_km
+        data_tests:
+          - value_between: {min_value: 0, max_value: 1500}
+      - name: operation_status
+        data_tests:
+          - accepted_values: {values: ['completed', 'cancelled']}
+
+  - name: stg_maintenance
+    columns:
+      - name: work_order_id
+        data_tests: [unique, not_null]
+      - name: vehicle_key
+        data_tests:
+          - relationships: {to: ref('stg_vehicles'), field: vehicle_key}
+      - name: maintenance_type
+        data_tests:
+          - accepted_values: {values: ['preventive', 'corrective', 'breakdown']}
+      - name: labor_hours
+        data_tests:
+          - value_between: {min_value: 0}
+      - name: downtime_hours
+        data_tests:
+          - value_between: {min_value: 0}
+
+  - name: stg_fuel_anomalies
+    data_tests:
+      - unique_combination: {combination_of_columns: ['transaction_id', 'anomaly_type']}
+    columns:
+      - name: transaction_id
+        data_tests:
+          - relationships: {to: ref('stg_fuel_transactions'), field: transaction_id}
+      - name: severity
+        data_tests:
+          - accepted_values: {values: ['low', 'medium', 'high']}
+
+  - name: stg_kpi_vehicle_monthly
+    data_tests:
+      - unique_combination: {combination_of_columns: ['vehicle_id', 'year_month']}
+    columns:
+      - name: utilization_rate
+        data_tests:
+          - value_between: {min_value: 0, max_value: 1}
+      - name: availability_rate
+        data_tests:
+          - value_between: {min_value: 0, max_value: 1}
+
+  - name: stg_daily_telemetry
+    data_tests:
+      - unique_combination: {combination_of_columns: ['vehicle_id', 'event_date']}

@@ -1,0 +1,197 @@
+# =============================================================================
+# Moroccan Industrial Operations Data Platform - local stack
+#
+#   postgres          PostgreSQL 16 (host port 5433): industrial_ops + airflow DBs
+#   airflow-init      one-shot: migrate Airflow metadata DB + create admin user
+#   airflow-webserver Airflow UI            http://localhost:8080
+#   airflow-scheduler Airflow scheduler (LocalExecutor, runs Spark/dbt tasks)
+#   source-api        mock external API     http://localhost:8001/docs
+#   api               analytics API         http://localhost:8000/docs
+#
+# Usage:   cp .env.example .env   (fill in the secrets)
+#          docker compose up -d --build
+# =============================================================================
+name: miop
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: infrastructure/docker/airflow/Dockerfile
+  image: miop-airflow:2.10.5
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    # URL built at runtime with URL-encoded credentials (passwords may contain @ : / #)
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: "python /opt/platform/src/miop/common/airflow_db_url.py"
+    AIRFLOW_DB_USER: "${AIRFLOW_DB_USER:?set in .env}"
+    AIRFLOW_DB_PASSWORD: "${AIRFLOW_DB_PASSWORD:?set in .env}"
+    AIRFLOW_DB: "${AIRFLOW_DB:-airflow}"
+    AIRFLOW__CORE__FERNET_KEY: "${AIRFLOW_FERNET_KEY:?set in .env}"
+    AIRFLOW__WEBSERVER__SECRET_KEY: "${AIRFLOW_WEBSERVER_SECRET_KEY:?set in .env}"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: "8"
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "4"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+    # --- platform settings (read by miop.common.config) ---
+    PG_HOST: postgres
+    PG_PORT: "5432"
+    WAREHOUSE_DB: "${WAREHOUSE_DB:-industrial_ops}"
+    WAREHOUSE_USER: "${WAREHOUSE_USER:-miop_etl}"
+    WAREHOUSE_PASSWORD: "${WAREHOUSE_PASSWORD:?set in .env}"
+    EXTERNAL_API_URL: http://source-api:8001
+    MIOP_PROJECT_ROOT: /opt/platform
+    MIOP_DATA_DIR: /opt/platform/data
+    MIOP_REPORTS_DIR: /opt/platform/quality/reports
+    SPARK_DRIVER_MEMORY: "${SPARK_DRIVER_MEMORY:-3g}"
+    SPARK_SHUFFLE_PARTITIONS: "${SPARK_SHUFFLE_PARTITIONS:-8}"
+    LAKE_USE_DELTA: "${LAKE_USE_DELTA:-true}"
+    PII_HASH_SALT: "${PII_HASH_SALT:?set in .env}"
+    SPARK_EXTRA_JARS_DIR: /opt/spark-jars
+    LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    LOG_FORMAT: "${LOG_FORMAT:-json}"
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - airflow_logs:/opt/airflow/logs
+    - ./src:/opt/platform/src
+    - ./data:/opt/platform/data
+    - ./dbt:/opt/platform/dbt
+    - ./warehouse:/opt/platform/warehouse
+    - ./quality:/opt/platform/quality
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    container_name: miop-postgres
+    environment:
+      POSTGRES_USER: "${POSTGRES_SUPERUSER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD:?set in .env}"
+      POSTGRES_DB: postgres
+      AIRFLOW_DB: "${AIRFLOW_DB:-airflow}"
+      AIRFLOW_DB_USER: "${AIRFLOW_DB_USER:-airflow}"
+      AIRFLOW_DB_PASSWORD: "${AIRFLOW_DB_PASSWORD:?set in .env}"
+      WAREHOUSE_DB: "${WAREHOUSE_DB:-industrial_ops}"
+      WAREHOUSE_USER: "${WAREHOUSE_USER:-miop_etl}"
+      WAREHOUSE_PASSWORD: "${WAREHOUSE_PASSWORD:?set in .env}"
+      API_DB_USER: "${API_DB_USER:-miop_reader}"
+      API_DB_PASSWORD: "${API_DB_PASSWORD:?set in .env}"
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: miop-airflow-init
+    command: version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: "${AIRFLOW_ADMIN_USER:-admin}"
+      _AIRFLOW_WWW_USER_PASSWORD: "${AIRFLOW_ADMIN_PASSWORD:?set in .env}"
+      _AIRFLOW_WWW_USER_EMAIL: "${AIRFLOW_ADMIN_EMAIL:-admin@example.com}"
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: miop-airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: miop-airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+      source-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  source-api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api/Dockerfile
+    image: miop-api:0.1.0
+    container_name: miop-source-api
+    command: ["uvicorn", "miop.source_api.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      MIOP_DATA_DIR: /opt/platform/data
+      LOG_FORMAT: "${LOG_FORMAT:-json}"
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./data/sources:/opt/platform/data/sources:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api/Dockerfile
+    image: miop-api:0.1.0
+    container_name: miop-api
+    command: ["uvicorn", "miop.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      WAREHOUSE_DB: "${WAREHOUSE_DB:-industrial_ops}"
+      API_DB_USER: "${API_DB_USER:-miop_reader}"
+      API_DB_PASSWORD: "${API_DB_PASSWORD:?set in .env}"
+      MIOP_REPORTS_DIR: /opt/platform/quality/reports
+      LOG_FORMAT: "${LOG_FORMAT:-json}"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./quality/reports:/opt/platform/quality/reports:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  airflow_logs:

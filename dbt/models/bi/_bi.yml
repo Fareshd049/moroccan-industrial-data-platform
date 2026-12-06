@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: v_dim_date
+    description: Power BI date dimension (mark as date table on column "Date").
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+  - name: v_dim_vehicle
+    columns:
+      - name: vehicle_key
+        data_tests: [unique, not_null]
+  - name: v_dim_driver
+    columns:
+      - name: driver_key
+        data_tests: [unique, not_null]
+  - name: v_dim_department
+    columns:
+      - name: department_key
+        data_tests: [unique, not_null]
+  - name: v_dim_location
+    columns:
+      - name: location_key
+        data_tests: [unique, not_null]
+  - name: v_fact_fuel_transactions
+    description: Fuel fact for Power BI (relationships on *_key columns).
+  - name: v_fact_vehicle_operations
+  - name: v_fact_maintenance
+  - name: v_kpi_vehicle_monthly
+    description: Pre-aggregated vehicle x month KPIs (date_key = first day of month).
+    columns:
+      - name: date_key
+        data_tests:
+          - relationships: {to: ref('v_dim_date'), field: date_key}
+  - name: v_fuel_anomalies

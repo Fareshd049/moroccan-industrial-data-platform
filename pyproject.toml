@@ -1,0 +1,85 @@
+[project]
+name = "miop"
+version = "0.1.0"
+description = "Moroccan Industrial Operations Data Platform - an end-to-end lakehouse for fleet & industrial operations analytics"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+# Shared runtime libraries are pinned to the Apache Airflow 2.10.5 / Python 3.11
+# constraint file so that the code behaves identically locally, in the API image
+# and inside the Airflow image.
+dependencies = [
+    "numpy==1.26.4",
+    "pandas==2.1.4",
+    "pyarrow==16.1.0",
+    "psycopg2-binary==2.9.10",
+    "requests==2.32.3",
+    "python-dotenv==1.0.1",
+    "pydantic==2.10.6",
+    # one IANA time-zone release everywhere (2026f): must match the Airflow image and Java (see airflow Dockerfile)
+    "pytz==2026.6",
+    "tzdata==2026.6",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.32.1",
+]
+spark = [
+    "pyspark==3.5.4",
+    "delta-spark==3.2.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.4",
+    "pytest-cov==6.0.0",
+    "ruff==0.8.4",
+    "httpx==0.27.0",
+]
+dbt = [
+    "dbt-core==1.8.9",
+    "dbt-postgres==1.8.2",
+]
+
+[project.scripts]
+miop = "miop.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/miop"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["dbt/target", "dbt/dbt_packages", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "PL", "RUF"]
+ignore = [
+    "PLR0913",  # data pipeline functions legitimately take many parameters
+    "PLR2004",  # magic values are common in business rules / tests
+    "PLR0915",
+    "PLR0912",
+    "N812",     # `from pyspark.sql import functions as F` is the PySpark convention
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "S101"]
+"airflow/dags/**" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --basetemp=.tmp/pytest"
+cache_dir = ".tmp/pytest_cache"
+markers = [
+    "integration: requires the docker-compose stack (PostgreSQL on port 5433)",
+    "spark: requires PySpark + Java 17 (runs inside the Airflow image / CI)",
+]

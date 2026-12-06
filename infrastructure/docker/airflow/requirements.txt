@@ -1,0 +1,6 @@
+# Extra packages for the Airflow image (installed with the Airflow 2.10.5 constraints).
+# pandas / numpy / pyarrow / psycopg2-binary / requests / pydantic already ship with Airflow
+# at the same versions pinned in pyproject.toml.
+pyspark==3.5.4
+delta-spark==3.2.1
+python-dotenv

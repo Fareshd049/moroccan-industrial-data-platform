@@ -1,0 +1,23 @@
+select
+    vehicle_key,
+    vehicle_id,
+    plate_number,
+    vehicle_type,
+    vehicle_category,
+    make,
+    model,
+    model_year,
+    vehicle_age_years,
+    fuel_type,
+    tank_capacity_l,
+    nominal_consumption,
+    consumption_unit,
+    max_payload_t,
+    department_key,
+    department_id,
+    home_location_key,
+    acquisition_date,
+    acquisition_cost_mad,
+    status as vehicle_status,
+    retirement_date
+from {{ source('warehouse', 'dim_vehicle') }}

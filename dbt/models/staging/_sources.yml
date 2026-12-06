@@ -1,0 +1,56 @@
+version: 2
+
+sources:
+  - name: warehouse
+    description: >
+      Star schema published by the PySpark Gold layer (miop.warehouse.loader).
+      Surrogate keys are deterministic xxhash64 values; -1 is the Unknown member.
+    schema: warehouse
+    tables:
+      - name: dim_date
+        columns:
+          - name: date_key
+            data_tests: [unique, not_null]
+      - name: dim_department
+        columns:
+          - name: department_key
+            data_tests: [unique, not_null]
+      - name: dim_location
+        columns:
+          - name: location_key
+            data_tests: [unique, not_null]
+      - name: dim_vehicle
+        columns:
+          - name: vehicle_key
+            data_tests: [unique, not_null]
+      - name: dim_driver
+        columns:
+          - name: driver_key
+            data_tests: [unique, not_null]
+      - name: fact_fuel_transactions
+        description: One row per fuel purchase.
+        loaded_at_field: transaction_ts_utc
+        freshness:
+          # synthetic history ends 2026-11-30: generous thresholds, still demonstrates the feature
+          warn_after: {count: 30, period: day}
+          error_after: {count: 400, period: day}
+        columns:
+          - name: transaction_id
+            data_tests: [unique, not_null]
+      - name: fact_vehicle_operations
+        columns:
+          - name: operation_id
+            data_tests: [unique, not_null]
+      - name: fact_maintenance
+        columns:
+          - name: work_order_id
+            data_tests: [unique, not_null]
+      - name: fuel_anomalies
+      - name: agg_vehicle_daily_telemetry
+      - name: agg_kpi_vehicle_monthly
+
+  - name: audit
+    schema: audit
+    tables:
+      - name: data_quality_results
+      - name: pipeline_runs

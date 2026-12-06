@@ -1,0 +1,21 @@
+select
+    operation_id,
+    date_key,
+    vehicle_key,
+    driver_key,
+    department_key,
+    origin_location_key,
+    destination_location_key,
+    operation_type,
+    cargo_type,
+    status as operation_status,
+    status = 'completed' as is_completed,
+    trip_count,
+    distance_km,
+    engine_hours,
+    load_tonnes,
+    tonne_km,
+    duration_hours,
+    start_ts_utc,
+    end_ts_utc
+from {{ source('warehouse', 'fact_vehicle_operations') }}

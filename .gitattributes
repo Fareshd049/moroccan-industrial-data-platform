@@ -1,0 +1,16 @@
+# Shell scripts and Dockerfiles run inside Linux containers: force LF endings
+# (a CRLF init script makes the Postgres entrypoint fail with "bad interpreter").
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.sql       text eol=lf
+*.py        text eol=lf
+
+# Everything else: normalize text to LF; never touch binary files
+* text=auto eol=lf
+*.parquet binary
+*.gz binary
+*.png binary
+*.jpg binary
+*.pbix binary

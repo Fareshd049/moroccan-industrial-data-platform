@@ -1,0 +1,15 @@
+.venv
+.env
+data
+airflow/logs
+dbt/target
+dbt/logs
+dbt/dbt_packages
+quality/reports
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.git
+
+# local scratch (logs, pytest temp, caches) - kept on the project drive
+.tmp/

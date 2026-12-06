@@ -1,0 +1,20 @@
+select
+    work_order_id,
+    opened_date_key,
+    closed_date_key,
+    vehicle_key,
+    workshop_location_key,
+    department_key,
+    maintenance_type,
+    category,
+    priority,
+    status as work_order_status,
+    external_garage,
+    downtime_hours,
+    labor_hours,
+    labor_cost_mad,
+    parts_cost_mad,
+    total_cost_mad,
+    opened_at_utc,
+    closed_at_utc
+from {{ source('warehouse', 'fact_maintenance') }}

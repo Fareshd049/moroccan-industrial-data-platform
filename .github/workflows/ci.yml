@@ -1,0 +1,142 @@
+# CI for the Moroccan Industrial Operations Data Platform.
+# Local file only - the project owner decides when/if it is pushed.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.9.17"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  lint-and-unit:
+    name: Lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen --all-extras --group dev
+      - run: uv run ruff format --check src tests airflow
+      - run: uv run ruff check src tests airflow
+      - name: Unit tests (Spark tests excluded here, see spark job)
+        run: uv run pytest tests -m "not integration and not spark" -q
+
+  spark:
+    name: PySpark Silver/Gold on small synthetic data
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen --all-extras --group dev
+      - name: Spark tests
+        env:
+          LAKE_USE_DELTA: "true"
+          SPARK_DRIVER_MEMORY: 2g
+          PII_HASH_SALT: ci-only-not-a-secret
+        run: uv run pytest tests -m spark -q
+
+  dbt-parse:
+    name: dbt parse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen --group dbt
+      - name: Parse project (no database connection needed)
+        env:
+          PG_HOST: localhost
+          PG_PORT: "5432"
+          WAREHOUSE_DB: industrial_ops
+          WAREHOUSE_USER: ci
+          WAREHOUSE_PASSWORD: ci
+        run: uv run dbt parse --project-dir dbt --profiles-dir dbt
+
+  airflow-dags:
+    name: Airflow DAG import test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install Airflow with official constraints
+        run: |
+          pip install "apache-airflow==2.10.5" pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt"
+      - name: DagBag test
+        env:
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+          PYTHONPATH: src
+        run: |
+          airflow db migrate
+          pytest tests/unit/test_dags.py -q -p no:cacheprovider
+
+  integration:
+    name: Integration (PostgreSQL 16 service)
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: ci_super
+          POSTGRES_PASSWORD: ci_super_pw
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci_super" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throw-away credentials for the ephemeral CI container only.
+      PG_HOST: localhost
+      PG_PORT: "5433"
+      POSTGRES_SUPERUSER: ci_super
+      POSTGRES_SUPERUSER_PASSWORD: ci_super_pw
+      WAREHOUSE_DB: industrial_ops
+      WAREHOUSE_USER: miop_etl
+      WAREHOUSE_PASSWORD: ci_etl_pw
+      API_DB_USER: miop_reader
+      API_DB_PASSWORD: ci_reader_pw
+      AIRFLOW_DB: airflow
+      AIRFLOW_DB_USER: airflow
+      AIRFLOW_DB_PASSWORD: ci_airflow_pw
+      PII_HASH_SALT: ci-only-not-a-secret
+      MIOP_IT_ALLOW_RESET: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen --all-extras --group dev
+      - name: Run the same init script as docker-compose
+        env:
+          PGPASSWORD: ci_super_pw
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-client
+          POSTGRES_USER=ci_super POSTGRES_DB=postgres \
+          PGHOST=localhost PGPORT=5433 \
+            bash infrastructure/docker/postgres/init/01-init-databases.sh
+      - run: uv run pytest tests -m integration -q

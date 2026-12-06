@@ -1,0 +1,15 @@
+# Connection comes exclusively from environment variables (no secret in this file).
+# Inside docker-compose: PG_HOST=postgres, PG_PORT=5432. From Windows: localhost:5433.
+miop:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PG_HOST', 'localhost') }}"
+      port: "{{ env_var('PG_PORT', '5433') | as_number }}"
+      user: "{{ env_var('WAREHOUSE_USER', 'miop_etl') }}"
+      password: "{{ env_var('WAREHOUSE_PASSWORD') }}"
+      dbname: "{{ env_var('WAREHOUSE_DB', 'industrial_ops') }}"
+      schema: marts
+      threads: 4
+      connect_timeout: 10

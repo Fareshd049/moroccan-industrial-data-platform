@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: mart_fleet_monthly_performance
+    description: >
+      Vehicle x month performance (incremental, delete+insert on vehicle_id/year_month,
+      re-processing a {{ var('incremental_lookback_days') }}-day look-back window to absorb late data).
+    data_tests:
+      - unique_combination: {combination_of_columns: ['vehicle_id', 'year_month']}
+      - not_empty
+    columns:
+      - name: vehicle_id
+        data_tests: [not_null]
+      - name: utilization_rate
+        description: Operating days / available days (days in service minus workshop downtime).
+        data_tests:
+          - value_between: {min_value: 0, max_value: 1}
+      - name: fuel_l_per_100km
+        description: Monthly litres / monthly km x 100 (road vehicles only).
+        data_tests:
+          - value_between: {min_value: 0, max_value: 150}
+      - name: fuel_cost_mad
+        data_tests:
+          - value_between: {min_value: 0}
+
+  - name: mart_fuel_expenditure_monthly
+    description: Fuel spend per department and month with month-over-month change.
+    data_tests:
+      - unique_combination: {combination_of_columns: ['department_id', 'year_month']}
+      - not_empty
+    columns:
+      - name: avg_price_mad_per_l
+        data_tests:
+          - value_between: {min_value: 5, max_value: 30}
+
+  - name: mart_fuel_efficiency
+    description: Weighted consumption (L/100 km for road, L/h for equipment) vs nominal, per department, type, month.
+    data_tests:
+      - unique_combination: {combination_of_columns: ['year_month', 'department_id', 'vehicle_type']}
+
+  - name: mart_maintenance_summary
+    description: Maintenance cost, downtime and MTTR per department, vehicle type, maintenance type and month.
+    data_tests:
+      - unique_combination: {combination_of_columns: ['year_month', 'department_id', 'vehicle_type', 'maintenance_type']}
+    columns:
+      - name: total_cost_mad
+        data_tests:
+          - value_between: {min_value: 0}
+
+  - name: mart_vehicle_downtime
+    description: Availability, utilisation and MTBF per vehicle.
+    columns:
+      - name: vehicle_id
+        data_tests: [unique, not_null]
+      - name: availability_rate
+        data_tests:
+          - value_between: {min_value: 0, max_value: 1}
+
+  - name: mart_fuel_anomalies
+    description: Fuel anomaly investigation list (incremental on transaction_date).
+    data_tests:
+      - unique_combination: {combination_of_columns: ['transaction_id', 'anomaly_type']}
+    columns:
+      - name: severity
+        data_tests:
+          - accepted_values: {values: ['low', 'medium', 'high']}
+
+  - name: mart_fleet_summary
+    description: Headline KPIs per department and for the whole fleet (department_id = 'ALL').
+    columns:
+      - name: department_id
+        data_tests: [unique, not_null]
+
+  - name: mart_vehicle_scorecard
+    description: Per-vehicle cost, efficiency and reliability scorecard ranked within vehicle type.
+    columns:
+      - name: vehicle_id
+        data_tests: [unique, not_null]

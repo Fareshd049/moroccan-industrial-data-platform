@@ -1,0 +1,3 @@
+-- Power BI semantic layer (friendly column names). Keys stay technical for relationships.
+select k.vehicle_key, (replace(k.year_month, '-', '') || '01')::int as date_key, k.year_month as "Year Month", k.days_in_service as "Days In Service", k.operating_days as "Operating Days", k.downtime_days as "Downtime Days", k.utilization_rate as "Utilization Rate", k.availability_rate as "Availability Rate", k.distance_km as "Distance (km)", k.engine_hours as "Engine Hours", k.fuel_l as "Fuel (L)", k.fuel_cost_mad as "Fuel Cost (MAD)", k.fuel_l_per_100km as "L/100km", k.fuel_l_per_hour as "L/h", k.maintenance_cost_mad as "Maintenance Cost (MAD)", k.breakdowns as "Breakdowns", k.anomalous_transactions as "Anomalous Transactions"
+from {{ ref('stg_kpi_vehicle_monthly') }} k

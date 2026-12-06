@@ -1,0 +1,54 @@
+# --- Secrets: never commit ---
+.env
+*.env
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Data lake (generated, reproducible from the generators) ---
+data/raw/**
+data/sources/**
+data/bronze/**
+data/silver/**
+data/gold/**
+data/_state/**
+data/_tmp/**
+!data/**/.gitkeep
+
+# --- Generated reports (keep the folder) ---
+quality/reports/*
+!quality/reports/.gitkeep
+
+# --- dbt ---
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+
+# --- Airflow ---
+airflow/logs/
+airflow/plugins/__pycache__/
+
+# --- Spark / Delta ---
+spark-warehouse/
+metastore_db/
+derby.log
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local scratch (logs, pytest temp, caches) - kept on the project drive
+.tmp/
