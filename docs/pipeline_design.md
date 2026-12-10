@@ -122,6 +122,18 @@ A failure callback writes `audit.pipeline_runs` and sends a notification (log + 
 The three extractions run in parallel. Every heavy step is a `python -m miop <step>` command, so it can also run
 by hand.
 
+`miop_lake_maintenance` runs on Sundays at 05:00 Africa/Casablanca, well after the daily run:
+`bronze_retention → delta_vacuum`.
+
+* Bronze retention (`miop retention`) deletes a file-source part only if a newer delivery of the same source file
+  exists **and** it was ingested more than `BRONZE_RETENTION_DAYS` (default 30) ago. Silver already reads only the
+  newest delivery of each file, so the result of Silver does not change. Parts holding more than one delivery are
+  left alone. PostgreSQL and REST parts are never pruned: each one holds different rows, not a re-delivery.
+* Delta `VACUUM` (`miop vacuum`) removes Silver and Gold data files no longer referenced by the Delta log and older
+  than `DELTA_VACUUM_RETENTION_HOURS` (default 168, Delta's own safety minimum; time travel is limited to that
+  window).
+* Both commands accept `--dry-run`. Retention writes `data/_state/runs/bronze_retention_<ts>.json`.
+
 `miop_bootstrap_sources` (manual): generate sources → seed `source_ops` (optionally `until=` a date, to replay
 incremental extraction) → validate sources.
 

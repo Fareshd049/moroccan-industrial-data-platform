@@ -11,7 +11,8 @@
 | Quality | Quality gate before publication: schema contracts, PK/FK and domain rules, quarantine rates, completeness against injected defects, unexplained-reject detection, fraud-detection recall/precision. JSON/Markdown reports and an audit table. |
 | Warehouse | PostgreSQL 16 star schema, loaded through a staging schema and one transactional upsert. |
 | dbt | 32 models (staging → intermediate → marts → `bi` views) and 102 tests, including reconciliation tests. |
-| Orchestration | Airflow 2.10 (LocalExecutor): a daily pipeline with parallel extraction, retries, a failure callback and an audit trail; a bootstrap DAG for the source systems. |
+| Orchestration | Airflow 2.10 (LocalExecutor): a daily pipeline with parallel extraction, retries, a failure callback and an audit trail; a bootstrap DAG for the source systems; a weekly maintenance DAG. |
+| Lake housekeeping | Bronze retention: a file delivery superseded by a newer delivery of the same file is deleted after `BRONZE_RETENTION_DAYS` (30); the latest delivery of every file and all incremental (PostgreSQL, REST) parts are kept. Delta `VACUUM` on Silver and Gold (168 h). Both have a dry-run mode and write a run report. |
 | Serving | FastAPI analytics API on a read-only role; Power BI semantic views with business captions. |
 | Delivery | Docker Compose stack, GitHub Actions CI (lint, unit, dbt parse, DAG import, PySpark, PostgreSQL integration). |
 
@@ -22,8 +23,8 @@ pings and 140 k operations. A complete daily run takes about 20 minutes on a sin
 
 * **Full rebuilds.** Silver and Gold are rebuilt from Bronze on every run, which takes about 12 minutes on the
   telemetry volume in local mode. The cost grows with history.
-* **No Bronze retention.** Bronze keeps every delivery of every file. Silver only reads the latest, but there is no
-  compaction or retention policy yet.
+* **Incremental Bronze is never compacted.** Retention covers superseded file deliveries only. PostgreSQL and REST
+  parts accumulate one small file per run; there is no compaction of small files yet.
 * **No Power BI report file.** The `bi` views and the [dashboard specification](../dashboards/powerbi/dashboard_spec.md)
   are provided; the `.pbix` is not.
 * **Azure is a design only.** The [target architecture](../infrastructure/azure/architecture.md) is not provisioned
@@ -39,7 +40,7 @@ pings and 140 k operations. A complete daily run takes about 20 minutes on a sin
 | Priority | Item | Outline |
 |---|---|---|
 | 1 | Incremental Silver/Gold | Process only the Bronze partitions ingested since the last run; Delta `MERGE` into Silver; recompute only the affected Gold partitions (vehicle × month). |
-| 1 | Bronze retention | Keep the latest delivery per file plus N days of history; Delta `VACUUM` on Silver and Gold; a lifecycle policy on cloud storage. |
+| 2 | Bronze compaction | Compact the small incremental Bronze parts (PostgreSQL, REST) by ingestion month; a lifecycle policy on cloud storage. |
 | 2 | Infrastructure as code for Azure | Bicep or Terraform for ADLS Gen2, PostgreSQL Flexible Server, Key Vault, Container Apps and Databricks jobs; a CI deploy job using OIDC. |
 | 2 | Holiday calendar from a reference source | Load official Moroccan public-holiday dates instead of computed approximations. |
 | 2 | Power BI report | Build the report from the specification; incremental refresh on `date_key`. |

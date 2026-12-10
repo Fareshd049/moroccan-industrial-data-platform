@@ -130,6 +130,30 @@ def _cmd_dbt(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=dbt_dir)
 
 
+def _cmd_retention(args: argparse.Namespace) -> int:
+    from miop.maintenance.retention import run_bronze_retention
+
+    results = run_bronze_retention(retention_days=args.days, dry_run=args.dry_run)
+    verb = "would delete" if args.dry_run else "deleted"
+    for r in results:
+        print(f"{r.dataset:<42} parts={r.parts:>5} {verb}={r.deleted_parts:>5} ({r.deleted_bytes / 1e6:7.1f} MB)")
+    total = sum(r.deleted_bytes for r in results)
+    print(f"total {verb}: {sum(r.deleted_parts for r in results)} parts, {total / 1e6:.1f} MB")
+    return 0
+
+
+def _cmd_vacuum(args: argparse.Namespace) -> int:
+    from miop.maintenance.vacuum import run_vacuum
+
+    results = run_vacuum(retention_hours=args.hours, dry_run=args.dry_run)
+    for r in results:
+        listed = "" if r.files_listed is None else f" files_to_delete={r.files_listed}"
+        print(f"{r.table:<48} {r.bytes_before / 1e6:8.1f} MB -> {r.bytes_after / 1e6:8.1f} MB{listed}")
+    before, after = sum(r.bytes_before for r in results), sum(r.bytes_after for r in results)
+    print(f"total: {before / 1e6:.1f} MB -> {after / 1e6:.1f} MB")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="miop", description="Moroccan Industrial Operations Data Platform")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -162,6 +186,16 @@ def build_parser() -> argparse.ArgumentParser:
     q.set_defaults(func=_cmd_quality)
 
     sub.add_parser("check-sources", help="check source availability").set_defaults(func=_cmd_check_sources)
+
+    r = sub.add_parser("retention", help="delete superseded Bronze file deliveries older than the retention window")
+    r.add_argument("--days", type=int, default=None, help="retention window (default: BRONZE_RETENTION_DAYS, 30)")
+    r.add_argument("--dry-run", action="store_true", help="only report what would be deleted")
+    r.set_defaults(func=_cmd_retention)
+
+    vac = sub.add_parser("vacuum", help="Delta VACUUM of Silver, quarantine and Gold tables (PySpark)")
+    vac.add_argument("--hours", type=int, default=None, help="retention (default: DELTA_VACUUM_RETENTION_HOURS, 168)")
+    vac.add_argument("--dry-run", action="store_true", help="only list the files VACUUM would delete")
+    vac.set_defaults(func=_cmd_vacuum)
 
     d = sub.add_parser("dbt", help="run dbt with platform settings, e.g. `miop dbt build`")
     d.add_argument("dbt_args", nargs=argparse.REMAINDER)

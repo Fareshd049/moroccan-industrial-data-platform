@@ -14,7 +14,7 @@ from typing import Any
 
 import requests
 
-from miop.common.config import Settings
+from miop.common.config import Settings, get_settings
 from miop.common.db import pg_connection
 from miop.common.logging import get_logger
 from miop.ingestion.utils.state import atomic_write_text
@@ -60,3 +60,27 @@ def notify(settings: Settings, title: str, status: str, details: dict[str, Any])
         except requests.RequestException:
             log.exception("webhook notification failed")
     return message
+
+
+def task_failure(context: dict[str, Any]) -> None:
+    """Airflow ``on_failure_callback`` body: notification + ``audit.pipeline_runs`` row (never raises)."""
+    ti = context["task_instance"]
+    settings = get_settings()
+    details = {
+        "dag": ti.dag_id,
+        "task": ti.task_id,
+        "try": ti.try_number,
+        "run_id": context["run_id"],
+        "exception": str(context.get("exception"))[:500],
+        "log_url": ti.log_url,
+    }
+    notify(settings, f"MIOP {ti.dag_id} FAILED at {ti.task_id}", "failed", details)
+    record_run(
+        settings,
+        f"{context['run_id']}::{ti.task_id}",
+        ti.dag_id,
+        ti.task_id,
+        "failed",
+        context["dag_run"].start_date,
+        details,
+    )

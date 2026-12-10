@@ -63,6 +63,8 @@ check_source_availability → [extract_files ‖ extract_api ‖ extract_db] →
   → publish_quality_report → notify_completion
 ```
 
+Weekly DAG (`miop_lake_maintenance`, Sunday 05:00): `bronze_retention → delta_vacuum`.
+
 ## Stack
 
 | Concern | Choice |
@@ -114,7 +116,7 @@ curl localhost:8000/quality/report
 ```
 
 Every step is also a CLI command (`python -m miop --help`): `generate`, `validate-sources`, `ingest`,
-`seed-source-db`, `silver`, `gold`, `quality`, `load-warehouse`, `dbt build`.
+`seed-source-db`, `silver`, `gold`, `quality`, `load-warehouse`, `dbt build`, `retention`, `vacuum`.
 
 ## Tests
 

@@ -51,3 +51,11 @@ def test_bronze_extractions_run_in_parallel(dagbag) -> None:
     assert len(extracts) == 3
     for t in extracts:
         assert t.upstream_task_ids == {"check_source_availability"}
+
+
+def test_lake_maintenance_structure(dagbag) -> None:
+    dag = dagbag.get_dag("miop_lake_maintenance")
+    assert dag is not None and dag.max_active_runs == 1 and not dag.catchup
+    assert dag.get_task("bronze_retention").downstream_task_ids == {"delta_vacuum"}
+    for t in dag.tasks:
+        assert t.retries is not None and t.execution_timeout is not None

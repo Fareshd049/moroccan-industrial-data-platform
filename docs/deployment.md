@@ -55,7 +55,11 @@ $X airflow dags trigger miop_bootstrap_sources                       # generate 
 $X airflow dags unpause miop_daily_pipeline                         # also schedules 02:00 Casablanca
 $X airflow dags trigger miop_daily_pipeline                         # ~20 min on the full dataset
 $X airflow dags list-runs -d miop_daily_pipeline
+$X airflow dags unpause miop_lake_maintenance                       # Sundays 05:00: Bronze retention + VACUUM
 ```
+
+Preview lake housekeeping before enabling it: `$X python -m miop retention --dry-run` and
+`$X python -m miop vacuum --dry-run` (run from `/opt/platform`).
 
 Replay incremental extraction: trigger the bootstrap with `{"until": "2026-10-31"}`, run the daily DAG, then
 trigger the bootstrap with `{"until": ""}` and run the daily DAG again. The second run extracts only the new

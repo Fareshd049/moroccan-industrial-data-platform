@@ -116,3 +116,57 @@ def test_quality_report_has_no_blocking_failures(pipeline) -> None:
     report = pipeline["report"]
     blocking = [c["check_name"] for c in report["checks"] if c["status"] == "fail" and c["severity"] == "error"]
     assert blocking == [], blocking
+
+
+def test_bronze_retention_and_vacuum_leave_silver_unchanged(pipeline) -> None:
+    """A stale, superseded delivery is ignored by Silver; pruning it and vacuuming change nothing.
+
+    Runs last in this module: it rewrites Silver (same content) and adds/removes Bronze parts.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    import pyarrow.parquet as pq
+
+    from miop.maintenance.retention import run_bronze_retention
+    from miop.maintenance.vacuum import run_vacuum
+    from miop.processing.lake import read_table
+    from miop.processing.silver.job import run_silver
+
+    spark, settings = pipeline["spark"], pipeline["settings"]
+
+    def business(name: str):
+        df = read_table(spark, "silver", name, settings)
+        return df.select([c for c in df.columns if not c.startswith("_")])
+
+    before = business("fuel_transactions").cache()
+    counts = {k: (v["valid_rows"], v["rejected_rows"]) for k, v in pipeline["silver"].items()}
+
+    # an older delivery of an existing fuel file, with different (wrong) quantities
+    root = settings.lake.bronze / "fuel_card_provider" / "fuel_transactions"
+    current = pq.read_table(next(root.glob("ingestion_date=*/*.parquet"))).to_pandas()
+    stale = current.drop(columns=[c for c in current.columns if c.startswith("_")]).astype(str)
+    stale.iloc[:, -1] = "999999"
+    stale_path, _ = BronzeWriter(settings.lake.bronze, "fuel_card_provider", "fuel_transactions").write(
+        stale,
+        batch_id="stale",
+        source_name=current["_source_name"].iloc[0],
+        source_format="csv",
+        part_name="stale-delivery",
+        ingested_at=datetime.now(UTC) - timedelta(days=90),
+    )
+
+    def assert_silver_unchanged() -> None:
+        rerun = run_silver(spark, settings)
+        assert {k: (v["valid_rows"], v["rejected_rows"]) for k, v in rerun.items()} == counts
+        after = business("fuel_transactions")
+        assert before.exceptAll(after).count() == 0 and after.exceptAll(before).count() == 0
+
+    assert_silver_unchanged()  # newest delivery wins
+
+    results = run_bronze_retention(settings, now=datetime.now(UTC))
+    assert not stale_path.exists()
+    assert sum(r.deleted_parts for r in results) == 1  # only the stale part
+    assert_silver_unchanged()  # pruning is invisible to Silver
+
+    vacuumed = run_vacuum(spark, settings, dry_run=True)
+    assert vacuumed and all(v.files_listed is not None for v in vacuumed)

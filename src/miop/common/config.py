@@ -121,6 +121,8 @@ class Settings:
     lake_use_delta: bool
     log_level: str
     log_format: str
+    bronze_retention_days: int = 30
+    delta_vacuum_retention_hours: int = 168
 
     @property
     def pii_hash_salt(self) -> str:
@@ -162,4 +164,6 @@ def get_settings() -> Settings:
         lake_use_delta=_bool("LAKE_USE_DELTA", True),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         log_format=os.getenv("LOG_FORMAT", "json"),
+        bronze_retention_days=int(os.getenv("BRONZE_RETENTION_DAYS", "30")),
+        delta_vacuum_retention_hours=int(os.getenv("DELTA_VACUUM_RETENTION_HOURS", "168")),
     )
